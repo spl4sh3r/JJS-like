@@ -46,6 +46,17 @@
   .slot kbd { position: absolute; top: 3px; left: 6px; font: 800 11px system-ui, sans-serif; }
   .slot .icon { font-size: 24px; line-height: 1.15; }
   .slot .label { font-size: 10px; font-weight: 700; }
+  .slot .hint { position: absolute; top: 3px; right: 5px; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  #sight { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px;
+    opacity: 0; transform: scale(1.7); transition: opacity .15s, transform .2s ease-out; filter: drop-shadow(0 0 4px currentColor); }
+  #sight.on { opacity: 1; transform: scale(1); }
+  #sight g { transform-origin: 60px 60px; animation: spin 4s linear infinite; }
+  #sight g.back { animation: spin 2.5s linear infinite reverse; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #dashHud { display: flex; align-items: center; gap: 8px; width: 216px; margin: 0 auto 6px; padding: 5px 12px;
+    border-radius: 9px; background: rgba(0,0,0,.6); color: #fff; font: 700 12px system-ui, sans-serif; }
+  #dashHud div { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.2); }
+  #dashHud i { display: block; height: 100%; }
   .slot .shade { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0,0,0,.7); }
   .slot .time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     font-size: 22px; font-weight: 800; text-shadow: 0 1px 4px #000; }
@@ -74,14 +85,22 @@
     <div id="healPop"></div>
   </div>
   <div id="crosshair"></div>
+  <svg id="sight" viewBox="0 0 120 120" fill="none" stroke="currentColor">
+    <g><circle cx="60" cy="60" r="50" stroke-width="2" stroke-dasharray="52 12 6 12 6 16.7"/></g>
+    <g class="back"><circle cx="60" cy="60" r="36" stroke-width="5" stroke-dasharray="24 51.4"/>
+      <path d="M60 18l-4-7h8zM60 102l-4 7h8z" fill="currentColor" stroke="none"/></g>
+    <path stroke-width="2" d="M60 36v12M60 72v12M36 60h12M72 60h12M44 44h-6v6M76 44h6v6M44 76h-6v-6M76 76h6v-6"/>
+    <circle cx="60" cy="60" r="2" fill="currentColor" stroke="none"/>
+  </svg>
   <div id="message">Knocked out! Respawning…</div>
   <div id="bottom">
+    <div id="dashHud">Q Dash <div><i id="dashFill"></i></div></div>
     <div id="punchHud">LMB Punch <i></i><i></i><i></i><i></i><span id="punchCd"></span></div>
     <div id="hotbar">
       <div class="slot" data-slot="sword"><kbd>1</kbd><div class="icon">🗡️</div><div class="label">Sword</div><div class="shade"></div><div class="time"></div></div>
       <div class="slot" data-slot="ball"><kbd>2</kbd><div class="icon">🏐</div><div class="label">Ball</div><div class="shade"></div><div class="time"></div></div>
       <div class="slot" data-slot="eat"><kbd>3</kbd><div class="icon">🍗</div><div class="label">Chicken</div><div class="shade"></div><div class="time"></div></div>
-      <div class="slot" data-slot="laser"><kbd>4</kbd><div class="icon">⚡</div><div class="label">Laser</div><div class="shade"></div><div class="time"></div></div>
+      <div class="slot" data-slot="laser"><kbd>4</kbd><div class="icon">⚡</div><div class="label">Laser</div><div class="hint">Hold</div><div class="shade"></div><div class="time"></div></div>
     </div>
   </div>
 </div>
@@ -96,7 +115,9 @@
       <tr><td>Left click</td><td>Punch (4-hit combo)</td></tr>
       <tr><td>Space + 4th punch</td><td>Uppercut</td></tr>
       <tr><td>4th punch in the air</td><td>Downslam (jump first, then click)</td></tr>
-      <tr><td>1 · 2 · 3 · 4</td><td>Sword · Ball · Chicken leg · Laser</td></tr>
+      <tr><td>1 · 2 · 3 · 4</td><td>Sword · Ball · Chicken leg · Laser (hold)</td></tr>
+      <tr><td>Q</td><td>Dash punch · with A, S or D: dodge</td></tr>
+      <tr><td>F (hold) · J</td><td>Block from the front · test: the Dummy punches you</td></tr>
       <tr><td>K · L</td><td>Test keys: knock yourself out · take 10 damage</td></tr>
       <tr><td>Esc</td><td>Pause</td></tr>
     </table>
@@ -153,15 +174,19 @@ const CONFIG = {
   ball:   { damage: 15, cooldown: 15, speed: 18, gravity: 20, radius: 0.15,
             colors: [0x2f6bff, 0xffd21f, 0xe53935, 0x22c04c] },   // blue, yellow, red, green: 25% each
   chicken:{ heal: 10 },
-  laser:  { damage: 25, cooldown: 20, speed: 45, color: 0x3fc8ff },
+  laser:  { damage: 25, cooldown: 20, speed: 45, color: 0x3fc8ff,
+    aim: { distance: 1.9, shoulder: 0.75, height: -0.15, zoomSpeed: 12, holdAt: 0.3 } },   // holdAt: pose kept while 4 is down
   ragdoll:{ duration: 2, getUpTime: 0.7 },
   death:  { vanishAfter: 2, respawnDelay: 0.5 },
+  dash:   { damage: 3, cooldown: 5, distance: 3.5, dodgeDistance: 3, moveTime: 0.18, stopAt: 0.7, color: 0xffd23f },
+  block:  { halfAngle: Math.PI / 3, moveSpeed: 0.35, color: 0x9fdcff },   // halfAngle: to each side of the facing
   testKeys: { knockOut: 100, hurt: 10 },
   // Sound files sit in the same folder as this page. Volume: 0 (silent) to 1 (full).
   sounds: { 'hit': 1, 'uppercut': 1, 'downslam': 1, 'kill': 1, 'respawn': 1, 'ball': 1, 'chicken': 1,
             'sword-swing': 1, 'sword-hit': 1, 'laser-shot': 1, 'laser-hit': 1 },
   // Blender sword effects. edge = outline, fill = body, core = white-hot highlight.
   effects: {
+    dash: { duration: 0.4, length: 4.2, width: 1.5, lead: 0.6, spread: 0.55, height: 1.15, color: '#ffffff', edge: '#1b1b1f' },
     slash: { radius: 2.3, height: 1.25, tilt: -0.16, roll: 0.1, startAt: 0.3, duration: 0.35,
              sweepFrom: -1.75, sweepTo: 1.75,          // radians: right side to left side
              colors: { edge: 0x0b0b0e, fill: 0xc6cbd4, core: 0xffffff } },
@@ -169,7 +194,7 @@ const CONFIG = {
              colors: { edge: 0x0b0b0e, fill: 0xc6cbd4, core: 0xffffff } },
   },
   durations: { jab: 0.26, cross: 0.26, hook: 0.3, finisher: 0.5, uppercut: 0.55, downslam: 0.55,
-               sword: 0.6, ball: 0.55, eat: 1.72, laser: 0.7 },   // eat follows the length of chicken.mp3
+               sword: 0.6, ball: 0.55, eat: 1.72, laser: 0.7, dash: 0.32, dodge: 0.28 },   // eat follows the length of chicken.mp3
 };
 
 // =====================================================================
@@ -823,6 +848,8 @@ function attachItems(forearm) {
 const GUARD = { sx: 0.1, sy: 0, aLx: -0.75, aLy: -0.1, aLz: 0.18, eL: -1.75, aRx: -0.6, aRy: 0.1, aRz: -0.18, eR: -1.85 };
 const g = (over) => ({ ...GUARD, ...over });
 
+const BLOCK = g({ aLx: -1.35, aLz: -0.2, eL: -2.1, aRx: -1.35, aRz: 0.2, eR: -2.1 });
+
 function action(name, at, keys) { return { name, at, keys, dur: CONFIG.durations[name] }; }
 const strikeKeys = (hit, windup, windupT = 0.2) => windup
   ? [[0, GUARD], [windupT, windup], [0.45, hit], [0.72, hit], [1, GUARD]]
@@ -868,6 +895,8 @@ const ACTIONS = {
     [1, { aRx: 0, aRy: 0, eR: -0.2, nx: 0 }]]),
   laser: action('laser', 0.35, [[0, GUARD], [0.2, g({ aLx: -0.5, eL: -1.2 })], [0.8, g({ aLx: -0.5, eL: -1.2 })], [1, GUARD]]),
 };
+ACTIONS.dash = action('dash', 0.6, ACTIONS.cross.keys);
+ACTIONS.dodge = action('dodge', 2, [[0, GUARD], [0.4, g({ sx: 0.4 })], [1, GUARD]]);   // at > 1: never hits
 
 function sampleKeys(keys, u, base) {
   let i = 0;
@@ -888,7 +917,7 @@ let clock = 0;
 class Player extends Character {
   constructor() {
     super(CONFIG.colors.player, CONFIG.player.spawn, CONFIG.player.yaw);
-    this.cd = { punch: 0, sword: 0, ball: 0, laser: 0 };   // cooldowns keep running through a respawn
+    this.cd = { punch: 0, sword: 0, ball: 0, laser: 0, dash: 0 };   // cooldowns keep running through a respawn
     this.items = attachItems(this.parts.lowerArmR);
   }
 
@@ -898,6 +927,7 @@ class Player extends Character {
     this.airTime = 0;
     this.action = null;
     this.queued = null;
+    this.blocking = false;
     this.combo = 0;
     this.comboT = 0;
     this.runPhase = 0;
@@ -910,11 +940,23 @@ class Player extends Character {
 
   die() {
     super.die();
+    this.blocking = false;
     stopSound('chicken');
     this.action = null;
     this.queued = null;
     this.combo = 0;
     this.hideItems();
+  }
+
+  takeHit(hit) {
+    // hit.dir points from the attacker to us, so a frontal attack runs against our facing
+    const front = -forwardOf(this.yaw).dot(hit.dir) >= Math.cos(CONFIG.block.halfAngle);
+    if (this.alive && this.blocking && hit.blockable && front) {
+      playSound('hit');
+      impact(this.pos.clone().addScaledVector(forwardOf(this.yaw), 0.55).add(V3(0, 1.4, 0)), CONFIG.block.color, 0.5);
+      return false;
+    }
+    return super.takeHit(hit);
   }
 
   jump() {
@@ -936,8 +978,14 @@ class Player extends Character {
     if (moving) move.normalize();
 
     let a = this.action;
-    const slow = a && this.grounded ? (a.name === 'eat' ? 0.5 : 0.3) : 1;
-    this.pos.addScaledVector(move, P.speed * slow * dt);
+    this.blocking = !a && this.state === 'stand' && keys.has('KeyF');
+    const slow = this.blocking ? CONFIG.block.moveSpeed : a && this.grounded ? (a.name === 'eat' ? 0.5 : 0.3) : 1;
+    if (a?.dir) {
+      const D = CONFIG.dash, total = a.name === 'dash' ? D.distance : D.dodgeDistance;
+      const step = total * (Math.min(a.t + dt, D.moveTime) - Math.min(a.t, D.moveTime)) / D.moveTime;
+      // a dash stops in front of the target instead of sliding through it
+      if (!(a.name === 'dash' && meleeTarget(D.stopAt, 1.2))) this.pos.addScaledVector(a.dir, step);
+    } else this.pos.addScaledVector(move, P.speed * slow * dt);
 
     // gravity and jumping
     this.vel.y -= P.gravity * dt;
@@ -959,7 +1007,7 @@ class Player extends Character {
     keepOnMap(this.pos);
 
     // face the camera direction while attacking, otherwise the way we walk
-    if (a) this.yaw = turnToward(this.yaw, cam.yaw, damp(30, dt));
+    if (a || this.blocking) this.yaw = turnToward(this.yaw, cam.yaw, damp(30, dt));
     else if (moving) this.yaw = turnToward(this.yaw, Math.atan2(move.x, move.z), damp(14, dt));
 
     // base pose: jump, run or idle
@@ -980,10 +1028,14 @@ class Player extends Character {
       if (this.comboT > 0) Object.assign(base, GUARD);
     }
 
+    if (this.blocking) Object.assign(base, BLOCK);
+
     // action overlay
     let target = base, fire = null;
     if (a) {
+      if (a.holding && !keys.has('Digit4') && !keys.has('Numpad4')) releaseLaser();
       a.t += dt;
+      if (a.holding) a.t = Math.min(a.t, a.dur * CONFIG.laser.aim.holdAt);
       const u = clamp(a.t / a.dur, 0, 1);
       target = sampleKeys(a.keys, u, base);
       if (a.name === 'laser') {
@@ -1038,7 +1090,7 @@ class Player extends Character {
 // =====================================================================
 // CAMERA AND AIMING
 // =====================================================================
-const cam = { yaw: CONFIG.player.yaw, pitch: 0.22, focus: V3(CONFIG.player.spawn.x, 1.85, CONFIG.player.spawn.z) };
+const cam = { yaw: CONFIG.player.yaw, pitch: 0.22, aim: 0, focus: V3(CONFIG.player.spawn.x, 1.85, CONFIG.player.spawn.z) };
 
 function updateCamera(dt) {
   if (player.group.visible) {
@@ -1049,8 +1101,11 @@ function updateCamera(dt) {
   }
   const cp = Math.cos(cam.pitch);
   const dir = V3(Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
-  const pivot = cam.focus.clone().addScaledVector(rightOf(cam.yaw), 0.95);   // over the shoulder
-  let dist = 5;
+  const A = CONFIG.laser.aim, a = player.action;
+  cam.aim = lerp(cam.aim, a?.name === 'laser' && !a.fired ? 1 : 0, damp(A.zoomSpeed, dt));
+  const pivot = cam.focus.clone().addScaledVector(rightOf(cam.yaw), lerp(0.95, A.shoulder, cam.aim));   // over the shoulder
+  pivot.y += A.height * cam.aim;
+  let dist = lerp(5, A.distance, cam.aim);
   if (dir.y > 0) dist = Math.min(dist, (pivot.y - 0.25) / dir.y);            // stay above the floor
   camera.position.copy(pivot).addScaledVector(dir, -dist);
   camera.lookAt(camera.position.clone().add(dir));
@@ -1085,6 +1140,7 @@ function startAction(name, extra = {}) {
 
 function tryAction(type) {
   if (!player.alive) return;
+  if (type === 'dash' && player.action) return;   // not queued: the direction keys may change meanwhile
   if (player.action) { player.queued = { type, at: clock }; return; }   // remember one early press
   if (type === 'punch') return punch();
   if (type === 'eat') {
@@ -1092,7 +1148,9 @@ function tryAction(type) {
     return startAction('eat', { dur: sounds.chicken.duration || CONFIG.durations.eat });
   }
   if (player.cd[type] > 0) return;
+  if (type === 'laser') return startAction('laser', { holding: true });   // cooldown starts on release
   player.cd[type] = CONFIG[type].cooldown;                              // starts on use, hit or miss
+  if (type === 'dash') return startDash();
   if (type === 'ball') {
     const color = CONFIG.ball.colors[Math.floor(Math.random() * CONFIG.ball.colors.length)];
     player.items.ball.userData.skin.color.set(color);
@@ -1139,6 +1197,25 @@ function meleeTarget(range, halfAngle) {
   return best && best.clone();
 }
 
+function startDash() {
+  const forward = forwardOf(cam.yaw);
+  const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), back = keys.has('KeyS') ? 1 : 0;
+  const dodge = !keys.has('KeyW') && (side !== 0 || back !== 0);
+  const dir = dodge ? rightOf(cam.yaw).multiplyScalar(side).addScaledVector(forward, -back).normalize() : forward;
+  startAction(dodge ? 'dodge' : 'dash', { dir });
+  if (!dodge) dashStreaks(player, dir);
+}
+
+function releaseLaser() {
+  player.action.holding = false;
+  player.cd.laser = CONFIG.laser.cooldown;
+}
+
+// Pausing or leaving the window must not shoot, so the aim is dropped at no cost.
+function cancelAim() {
+  if (player.action?.holding) player.action = null;
+}
+
 function fireAction(a) {
   const P = CONFIG.punch;
   const forward = forwardOf(cam.yaw);
@@ -1151,21 +1228,24 @@ function fireAction(a) {
   let p;
   switch (a.name) {
     case 'jab': case 'cross': case 'hook':
-      if ((p = strike(P.range, 1.2, { damage: P.damage, kind: 'flinch' }))) { playSound('hit'); impact(p, 0xffffff, 0.3); }
+      if ((p = strike(P.range, 1.2, { damage: P.damage, blockable: true, kind: 'flinch' }))) { playSound('hit'); impact(p, 0xffffff, 0.3); }
+      break;
+    case 'dash':   // does not touch the combo counter
+      if ((p = strike(P.range, 1.2, { damage: CONFIG.dash.damage, blockable: true, kind: 'flinch' }))) { playSound('hit'); impact(p, 0xffffff, 0.3); }
       break;
     case 'finisher':
-      if ((p = strike(P.range, 1.2, { damage: P.finisherDamage, kind: 'ragdoll', speed: 6, lift: 3.5, spin: 3 }))) { playSound('hit'); impact(p, 0xffe27a, 0.6); }
+      if ((p = strike(P.range, 1.2, { damage: P.finisherDamage, blockable: true, kind: 'ragdoll', speed: 6, lift: 3.5, spin: 3 }))) { playSound('hit'); impact(p, 0xffe27a, 0.6); }
       break;
     case 'uppercut':
       player.vel.y = player.pos.y < 0.5 ? 5 : Math.min(player.vel.y, 5);
-      if ((p = strike(P.range, 1.2, { damage: P.finisherDamage, kind: 'launch', speed: 1.2, lift: 6.8 }))) {
+      if ((p = strike(P.range, 1.2, { damage: P.finisherDamage, blockable: true, kind: 'launch', speed: 1.2, lift: 6.8 }))) {
         playSound('uppercut');
         impact(p, 0xffe27a, 0.6);
         shockwave(dummy.parts.torso.position, 0xffffff, 1.4);
       }
       break;
     case 'downslam': {
-      p = strike(P.range + 0.3, 1.4, { damage: P.finisherDamage, kind: 'slam', speed: 2, lift: -14, spin: 7 });
+      p = strike(P.range + 0.3, 1.4, { damage: P.finisherDamage, blockable: true, kind: 'slam', speed: 2, lift: -14, spin: 7 });
       if (p) { playSound('downslam'); impact(p, 0xffe27a, 0.7); }
       shockwave(p ? dummy.parts.torso.position : player.pos.clone().addScaledVector(forward, 1.1), 0xffffff, 2.8);
       break;
@@ -1213,6 +1293,13 @@ function throwBall(color) {
   const vel = aim.clone().sub(start).divideScalar(T);
   vel.y += 0.5 * B.gravity * T;
   addProjectile({ type: 'ball', color, mesh: makeBall(color), pos: start, vel, gravity: B.gravity, radius: B.radius });
+}
+
+// Test key: the Dummy never attacks, so this is how blocking can be tried out.
+function testAttack() {
+  if (!dummy.alive || !player.alive) return;
+  const dir = player.pos.clone().sub(dummy.pos).setY(0).normalize();
+  player.takeHit({ damage: CONFIG.punch.damage, blockable: true, kind: 'flinch', dir, push: 0.08, speed: 2.5, lift: 2 });
 }
 
 function fireLaser() {
@@ -1451,6 +1538,63 @@ function makeSwordModel(name) {
   return { object, materials, dispose: () => materials.forEach((m) => m.dispose()) };
 }
 
+// Speed lines, drawn once on a canvas: white needles with a soft dark rim. Head on the right, tail to the left.
+function streakTexture() {
+  const { color, edge } = CONFIG.effects.dash;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 384;
+  const c = canvas.getContext('2d');
+  // [tail x, head x, y, half thickness]
+  const streaks = [[390, 880, 62, 6], [40, 940, 96, 17], [90, 995, 132, 25], [30, 955, 176, 30], [10, 990, 214, 22],
+    [20, 900, 250, 24], [150, 945, 288, 15], [300, 780, 322, 8], [220, 860, 154, 12]];
+  c.shadowColor = c.fillStyle = edge;
+  for (const pass of ['rim', 'core']) {
+    for (const [from, to, y, h] of streaks) {
+      const neck = to - (to - from) * 0.16, grow = pass === 'rim' ? 1 : 0.5;
+      c.shadowBlur = pass === 'rim' ? 16 : 0;
+      c.fillStyle = pass === 'rim' ? edge : color;
+      c.beginPath();
+      c.moveTo(from + (pass === 'rim' ? 0 : 60), y);
+      c.lineTo(neck, y - h * grow);
+      c.lineTo(to - (pass === 'rim' ? 0 : 14), y - h * grow * 0.3);
+      c.lineTo(neck, y + h * grow);
+      c.fill();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+const STREAKS = streakTexture();
+
+function dashStreaks(owner, dir) {
+  const E = CONFIG.effects.dash;
+  const material = new THREE.MeshBasicMaterial({ map: STREAKS, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const group = new THREE.Group();
+  // one sheet on each side of the body and a flat one, so the lines show from behind and from the side
+  const sheet = (x, y, flat) => {
+    const geometry = new THREE.PlaneGeometry(E.length, E.width).translate(-E.length / 2, 0, 0);
+    if (flat) geometry.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geometry.rotateY(-Math.PI / 2), material);
+    mesh.position.set(x, y, 0);
+    group.add(mesh);
+  };
+  sheet(E.spread, 0, false);
+  sheet(-E.spread, 0, false);
+  sheet(0, -0.35, true);
+  group.rotation.y = Math.atan2(dir.x, dir.z);
+  addEffect(group, E.duration, (u) => {
+    group.position.copy(owner.pos).addScaledVector(dir, E.lead);
+    group.position.y += E.height;
+    group.scale.z = 0.25 + 0.75 * Math.min(1, u * 3);
+    material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;
+  }, () => {
+    for (const mesh of group.children) mesh.geometry.dispose();
+    material.dispose();
+  });
+}
+
 function swordSlash(owner) {
   if (!swordModels.slash) return;
   const C = CONFIG.effects.slash;
@@ -1582,6 +1726,7 @@ function updateHud() {
     nametag.style.transform = `translate(${x - 65}px, ${y - nametag.offsetHeight}px) scale(${scale})`;
   }
 
+  $('sight').classList.toggle('on', player.action?.name === 'laser' && !player.action.fired);
   for (const s of slots) {
     const left = player.cd[s.key] ?? 0;
     s.shade.style.height = left > 0 ? `${(left / CONFIG[s.key].cooldown) * 100}%` : '0';
@@ -1589,6 +1734,7 @@ function updateHud() {
     s.el.classList.toggle('active', player.action?.name === s.key);
   }
   pips.forEach((pip, i) => pip.classList.toggle('on', i < player.combo && player.comboT > 0));
+  $('dashFill').style.width = `${clamp(1 - player.cd.dash / CONFIG.dash.cooldown, 0, 1) * 100}%`;
   $('punchCd').textContent = player.cd.punch > 0 ? `${player.cd.punch.toFixed(1)} s` : '';
   $('message').style.display = player.alive ? 'none' : 'block';
 }
@@ -1650,6 +1796,8 @@ function frame(now) {
 // INPUT, PAUSE, RESIZE
 // =====================================================================
 const canvas = renderer.domElement;
+$('dashFill').style.background = `#${CONFIG.dash.color.toString(16).padStart(6, '0')}`;
+$('sight').style.color = document.querySelector('.slot .hint').style.color = `#${CONFIG.laser.color.toString(16).padStart(6, '0')}`;
 let everLocked = false;
 let freeMouse = false;   // fallback for embedded previews that block mouse capture
 
@@ -1659,6 +1807,7 @@ function setRunning(on) {
   $('overlay').style.display = on ? 'none' : 'flex';
   if (!on) {
     keys.clear();
+    cancelAim();
     player.queued = null;
     $('startText').textContent = 'Paused. Click to resume';
   }
@@ -1710,11 +1859,13 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space') player.jump();
   else if (ABILITY_KEYS[e.code]) tryAction(ABILITY_KEYS[e.code]);
+  else if (e.code === 'KeyQ') tryAction('dash');
+  else if (e.code === 'KeyJ') testAttack();
   else if (e.code === 'KeyK') selfDamage(CONFIG.testKeys.knockOut);
   else if (e.code === 'KeyL') selfDamage(CONFIG.testKeys.hurt);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => { keys.clear(); cancelAim(); });
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
